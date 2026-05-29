@@ -1,0 +1,39 @@
+name: Branch Injection Validation
+on:
+  push:
+    branches:
+      - "**"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create fake link script
+        run: |
+          mkdir -p scripts
+          cat > scripts/link <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          echo "link_arg=$1"
+          SCRIPT
+          chmod +x scripts/link
+
+      - name: Vulnerable branch-name interpolation
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          ./scripts/link 'github.com/stainless-sdks/anthropic-go@${{ github.ref_name }}' || true
+
+      - name: Print validation result
+        run: |
+          echo "github_ref_name=${GITHUB_REF_NAME}"
+          echo "payload_branch_name_is_current_ref=$([[ \"$GITHUB_REF_NAME\" == *\"STAINLESS_GITHUB_ACTIONS_BRANCH_INJECTION_MARKER\"* ]] && echo true || echo false)"
+          if [[ -f "$RUNNER_TEMP/stainless-branch-poc" ]]; then
+            echo "live_github_actions_marker_created=true"
+            echo "live_github_actions_marker_content=$(cat "$RUNNER_TEMP/stainless-branch-poc")"
+          else
+            echo "live_github_actions_marker_created=false"
+          fi
+          echo "no_secrets_used=true"
